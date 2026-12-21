@@ -1,0 +1,13 @@
+# WuwaTappo Supplement dependencies
+# Environment: Windows 10/11 x64, Python 3.11+ (3.12.7 recommended)
+# Usage: python -m pip install -r requirements.txt
+
+# Runtime dependencies
+PySide6>=6.7,<7
+
+# Development, testing, type checking and packaging dependencies
+pytest>=8
+pytest-qt>=4.4
+ruff>=0.6
+mypy>=1.11
+pyinstaller>=6.10

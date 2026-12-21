@@ -24,6 +24,12 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe main.py
 ```
 
+如果不想以可编辑方式安装项目，也可以直接安装依赖清单（已包含运行时和开发测试依赖）：
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
 入口是项目根目录的 `main.py`：它把 `src/` 加入导入路径后启动 Qt 应用。`src/` 下直接放源码，不嵌套包目录。
 
 ## 使用流程
