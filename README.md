@@ -17,20 +17,17 @@
 
 环境：Windows 10/11 x64、Python 3.11 及以上（推荐 3.12 x64）、PySide6。
 
+以源码运行：
+
 ```powershell
 py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --upgrade pip
-.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe main.py
 ```
 
-如果不想以可编辑方式安装项目，也可以直接安装依赖清单（已包含运行时和开发测试依赖）：
-
-```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-```
-
 入口是项目根目录的 `main.py`：它把 `src/` 加入导入路径后启动 Qt 应用。`src/` 下直接放源码，不嵌套包目录。
+
+或者直接下载打包好的.exe应用：[前往下载](https://github.com/FantasySilence/WuwaTappo-FastClicker/releases)
 
 ## 使用流程
 
@@ -85,4 +82,4 @@ py -3.12 -m venv .venv
 
 - [架构与模块边界](docs/architecture.md)
 - [通道校准步骤与失败记录](docs/calibration.md)
-- [任务方案与完整范围](outline.md)（本机工作文档，未纳入版本控制）
+
