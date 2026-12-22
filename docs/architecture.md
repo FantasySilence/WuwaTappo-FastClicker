@@ -24,9 +24,9 @@
 | `platform_win/window_probe.py` | 光标位置、窗口矩形、可见性、最小化、`WindowFromPoint` 命中检查 | 不保存任务状态 |
 | `platform_win/mouse_guard.py` | 运行期低级鼠标钩子；拦截移出点击垫的事件并通知唤醒 | 不写盘、不更新界面、不做长工作 |
 | `platform_win/hotkey.py` | 全局急停热键注册/注销与解析 | 不判断任务是否可开始 |
-| `platform_win/session_power.py` | 锁屏/安全桌面/会话断开/显示变化监听；空闲睡眠控制；输入桌面检查 | 不绕过锁屏或电源策略 |
+| `platform_win/session_power.py` | 锁屏/安全桌面/会话断开/显示变化监听；空闲睡眠控制；运行期 1ms 定时精度；输入桌面检查 | 不绕过锁屏或电源策略 |
 | `storage/task_store.py` | SQLite 任务表、每日发送统计、预留登记、结算、异常恢复 | 不决定发送次数上限以外的业务规则 |
-| `storage/settings_store.py` | 设置与通道校准记录的原子 JSON 读写 | 不保存任务额度 |
+| `storage/settings_store.py` | 设置、通道校准与表单选择的原子 JSON 读写 | 不保存任务额度 |
 | `storage/paths.py` | 优先使用项目根目录 `.temp\`，不可写时回退 `%LOCALAPPDATA%\WuwaTappoSupplement\` | 不写入除 `.temp` 外的项目目录 |
 | `ui/` | 表单、点击垫、进度、按钮、托盘、格式化显示与确认对话框 | 不直接发送系统输入、不直接写任务数据库 |
 

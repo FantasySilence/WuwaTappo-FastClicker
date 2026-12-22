@@ -4,7 +4,7 @@
 # @IDE: Visual Studio Code & PyCharm                #
 # @Python: 3.12.7                                   #
 # ================================================= #
-# @Description: 锁屏、会话、显示变化监听与空闲睡眠控制 #
+# @Description: 锁屏、会话、显示变化、空闲睡眠与定时精度控制 #
 # ================================================= #
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ if sys.platform != "win32":
 _user32 = ctypes.WinDLL("user32", use_last_error=True)
 _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 _wtsapi32 = ctypes.WinDLL("wtsapi32", use_last_error=True)
+_winmm = ctypes.WinDLL("winmm", use_last_error=True)
 
 # 输入桌面、窗口消息与电源相关常量。
 DESKTOP_READOBJECTS = 0x0001
@@ -68,6 +69,10 @@ _wtsapi32.WTSRegisterSessionNotification.argtypes = [wintypes.HWND, wintypes.DWO
 _wtsapi32.WTSRegisterSessionNotification.restype = wintypes.BOOL
 _wtsapi32.WTSUnRegisterSessionNotification.argtypes = [wintypes.HWND]
 _wtsapi32.WTSUnRegisterSessionNotification.restype = wintypes.BOOL
+_winmm.timeBeginPeriod.argtypes = [wintypes.UINT]
+_winmm.timeBeginPeriod.restype = wintypes.UINT
+_winmm.timeEndPeriod.argtypes = [wintypes.UINT]
+_winmm.timeEndPeriod.restype = wintypes.UINT
 
 
 def is_locked() -> bool:
@@ -105,14 +110,24 @@ def _virtual_screen_signature() -> tuple[int, int, int, int, int]:
 
 
 class SleepGuard:
-    """任务运行期间请求系统不要因空闲进入睡眠；不绕过锁屏或电源策略。"""
+    """任务运行期间防止空闲睡眠，并临时把 Windows 定时器分辨率提升到 1ms。"""
+
+    def __init__(self) -> None:
+        self._timer_resolution_active = False
 
     def acquire(self) -> bool:
         # ES_CONTINUOUS 让请求保持有效，ES_SYSTEM_REQUIRED 阻止空闲睡眠。
-        return bool(_kernel32.SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED))
+        sleep_ok = bool(_kernel32.SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED))
+        # 0.01 秒级任务依赖 1ms 等待精度；Windows 默认定时器粒度约为 15.6ms。
+        if not self._timer_resolution_active:
+            self._timer_resolution_active = int(_winmm.timeBeginPeriod(1)) == 0
+        return sleep_ok
 
     def release(self) -> None:
-        # 清除本线程之前设置的执行状态。
+        # 恢复系统默认定时器分辨率，并清除本线程之前设置的执行状态。
+        if self._timer_resolution_active:
+            _winmm.timeEndPeriod(1)
+            self._timer_resolution_active = False
         _kernel32.SetThreadExecutionState(ES_CONTINUOUS)
 
 

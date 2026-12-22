@@ -21,8 +21,10 @@ APP_VERSION = "0.1.0"
 # 任务参数的硬性边界：总次数是正整数，间隔以整数毫秒保存。
 MIN_TOTAL_COUNT = 1
 MAX_TOTAL_COUNT = 9_999_999
-MIN_INTERVAL_MS = 50
+MIN_INTERVAL_MS = 10
 MAX_INTERVAL_MS = 86_400_000
+DEFAULT_TOTAL_COUNT = 1000
+DEFAULT_INTERVAL_MS = 100
 
 # 默认辅助键、倒计时时长，以及触发长任务二次确认的阈值。
 DEFAULT_HELPER_KEY = "F24"
@@ -103,7 +105,7 @@ def validate_interval_ms(value: object) -> int:
     if not MIN_INTERVAL_MS <= value <= MAX_INTERVAL_MS:
         raise ValueError(
             f"间隔必须在 {MIN_INTERVAL_MS}～{MAX_INTERVAL_MS:,} 毫秒"
-            "（0.05～86400 秒）之间"
+            f"（{MIN_INTERVAL_MS / 1000:g}～{MAX_INTERVAL_MS / 1000:g} 秒）之间"
         )
     return value
 

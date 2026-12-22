@@ -80,7 +80,8 @@ def test_form_spinboxes_enforce_boundaries(tmp_path: Path, qtbot) -> None:
     window.form.total_spin.setValue(10_000_000)
     assert window.form.total_spin.value() == 9_999_999
     window.form.interval_spin.setValue(0.001)
-    assert window.form.interval_spin.value() == pytest.approx(0.05)
+    assert window.form.interval_spin.value() == pytest.approx(0.01)
+    assert window.form.frequency_spin.value() == pytest.approx(100.0)
     window.form.interval_spin.setValue(100_000.0)
     assert window.form.interval_spin.value() == pytest.approx(86400.0)
 
@@ -164,3 +165,30 @@ def test_start_button_runs_through_controller_to_completion(
     assert channel.send_count == 5
     assert not window._hotkey.active
     assert window.start_button.isEnabled()
+
+
+def test_form_preferences_persist_across_restart(tmp_path: Path, qtbot) -> None:
+    # 修改表单选择后关闭窗口，重新打开应恢复次数、间隔、通道和辅助键。
+    settings = SettingsStore(tmp_path / "settings.json")
+    first, _store, _settings, _channel = make_window(
+        tmp_path,
+        qtbot,
+        settings=settings,
+    )
+    first.form.total_spin.setValue(12_345)
+    first.form.interval_spin.setValue(0.02)
+    helper_index = first.form.channel_combo.findData(ChannelKind.HELPER_KEY.value)
+    first.form.channel_combo.setCurrentIndex(helper_index)
+    first.form.helper_key_combo.setCurrentText("F23")
+    first.shutdown()
+
+    second, _store2, _settings2, _channel2 = make_window(
+        tmp_path,
+        qtbot,
+        settings=settings,
+    )
+    spec = second.form.spec()
+    assert spec.total_count == 12_345
+    assert spec.interval_ms == 20
+    assert spec.channel is ChannelKind.HELPER_KEY
+    assert spec.helper_key == "F23"

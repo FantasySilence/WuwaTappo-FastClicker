@@ -23,6 +23,8 @@ from PySide6.QtWidgets import (
 from channels.helper_key import HELPER_KEY_NAMES
 from domain import (
     DEFAULT_HELPER_KEY,
+    DEFAULT_INTERVAL_MS,
+    DEFAULT_TOTAL_COUNT,
     MAX_INTERVAL_MS,
     MAX_TOTAL_COUNT,
     MIN_INTERVAL_MS,
@@ -78,7 +80,7 @@ class TaskForm(QWidget):
         self.total_spin = QSpinBox(self)
         # 总次数只允许正整数，范围由 domain 中的常量统一约束。
         self.total_spin.setRange(MIN_TOTAL_COUNT, MAX_TOTAL_COUNT)
-        self.total_spin.setValue(1000)
+        self.total_spin.setValue(DEFAULT_TOTAL_COUNT)
         self.total_spin.setGroupSeparatorShown(True)
         self.total_spin.setSuffix(" 次")
         self.total_spin.setToolTip(
@@ -89,10 +91,13 @@ class TaskForm(QWidget):
         # 界面显示秒，内部始终按毫秒整数参与校验与保存。
         self.interval_spin.setDecimals(3)
         self.interval_spin.setRange(MIN_INTERVAL_MS / 1000.0, MAX_INTERVAL_MS / 1000.0)
-        self.interval_spin.setSingleStep(0.05)
-        self.interval_spin.setValue(0.1)
+        self.interval_spin.setSingleStep(0.01)
+        self.interval_spin.setValue(DEFAULT_INTERVAL_MS / 1000.0)
         self.interval_spin.setSuffix(" 秒")
-        self.interval_spin.setToolTip("允许范围：0.05～86400 秒，内部按整数毫秒保存")
+        self.interval_spin.setToolTip(
+            f"允许范围：{MIN_INTERVAL_MS / 1000:g}～{MAX_INTERVAL_MS / 1000:g} 秒，"
+            "内部按整数毫秒保存"
+        )
 
         self.frequency_spin = FrequencySpinBox(self)
         self.frequency_spin.setToolTip("与点击间隔双向换算；例如 5 次/秒对应 0.2 秒")
@@ -112,7 +117,11 @@ class TaskForm(QWidget):
         self.preview_label.setObjectName("PreviewLabel")
 
         self.range_hint = QLabel(
-            "总次数 1～9,999,999；间隔 0.05～86400 秒；内部按整数毫秒保存。",
+            (
+                f"总次数 {MIN_TOTAL_COUNT:,}～{MAX_TOTAL_COUNT:,}；"
+                f"间隔 {MIN_INTERVAL_MS / 1000:g}～{MAX_INTERVAL_MS / 1000:g} 秒；"
+                "内部按整数毫秒保存。"
+            ),
             self,
         )
         self.range_hint.setObjectName("RangeHint")

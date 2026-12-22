@@ -17,10 +17,25 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from domain import (
+    DEFAULT_HELPER_KEY,
+    DEFAULT_INTERVAL_MS,
+    DEFAULT_TOTAL_COUNT,
+    ChannelKind,
+)
+
+DEFAULT_TASK_PREFERENCES: dict[str, Any] = {
+    "total_count": DEFAULT_TOTAL_COUNT,
+    "interval_ms": DEFAULT_INTERVAL_MS,
+    "channel": ChannelKind.MOUSE_PAD.value,
+    "helper_key": DEFAULT_HELPER_KEY,
+}
+
 DEFAULT_SETTINGS: dict[str, Any] = {
     # 默认急停热键刻意避开 Tappo 常用的 F7/F8/F9。
     "hotkey": "Ctrl+Alt+X",
     "calibrations": {},
+    "task_preferences": copy.deepcopy(DEFAULT_TASK_PREFERENCES),
 }
 
 
@@ -51,6 +66,8 @@ class SettingsStore:
         merged.update(data)
         if not isinstance(merged.get("calibrations"), dict):
             merged["calibrations"] = {}
+        if not isinstance(merged.get("task_preferences"), dict):
+            merged["task_preferences"] = copy.deepcopy(DEFAULT_TASK_PREFERENCES)
         return merged
 
     def save(self, data: dict[str, Any]) -> None:
@@ -85,6 +102,34 @@ class SettingsStore:
     def set_hotkey(self, hotkey: str) -> None:
         data = self.load()
         data["hotkey"] = hotkey.strip()
+        self.save(data)
+
+    def get_task_preferences(self) -> dict[str, Any]:
+        # 以默认参数为底，把上次保存的表单选择合并进来；缺失字段不会导致启动失败。
+        preferences = copy.deepcopy(DEFAULT_TASK_PREFERENCES)
+        stored = self.load().get("task_preferences")
+        if isinstance(stored, dict):
+            for key in preferences:
+                if key in stored:
+                    preferences[key] = stored[key]
+        return preferences
+
+    def set_task_preferences(
+        self,
+        *,
+        total_count: int,
+        interval_ms: int,
+        channel: str,
+        helper_key: str,
+    ) -> None:
+        # 保存用户上次在任务表单中选择的次数、间隔、通道和辅助键。
+        data = self.load()
+        data["task_preferences"] = {
+            "total_count": int(total_count),
+            "interval_ms": int(interval_ms),
+            "channel": str(channel),
+            "helper_key": str(helper_key).strip().upper(),
+        }
         self.save(data)
 
     def get_calibration(self, key: str, app_version: str) -> dict[str, Any] | None:

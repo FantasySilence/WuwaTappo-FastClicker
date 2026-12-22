@@ -234,6 +234,10 @@ class MainWindow(QMainWindow):
         self._calibration_timer.setSingleShot(True)
         self._calibration_timer.timeout.connect(self._launch_calibration_worker)
 
+        self._preferences_timer = QTimer(self)
+        self._preferences_timer.setSingleShot(True)
+        self._preferences_timer.timeout.connect(lambda: self._persist_form_preferences())
+
         self.form.specChanged.connect(self._on_form_changed)
         self._refresh_hotkey_label()
         self._load_initial_state()
@@ -420,9 +424,9 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------- initial state
     def _load_initial_state(self) -> None:
         # 启动时恢复最近一条未完成任务；只恢复为暂停，不自动开始发送。
-        self._refresh_calibration_status()
         self._refresh_today_sent()
         self._refresh_hotkey_label()
+        self._load_form_preferences()
         record = self._store.latest_resumable_task()
         if record is not None and record.status is not TaskStatus.PAUSED:
             # 正常情况下 app 启动时已经恢复；这里作为界面单独启动时的兜底。
@@ -432,6 +436,7 @@ class MainWindow(QMainWindow):
             # 恢复的任务参数只读，需先通过校准才能点击“继续”。
             self.form.set_spec(record.spec)
             self.form.set_editable(False)
+            self._refresh_calibration_status()
             self._create_controller(record)
             self._last_progress = self._progress_from_record(record)
             self._update_progress_display(self._last_progress)
@@ -441,6 +446,7 @@ class MainWindow(QMainWindow):
             self._update_tray()
             return
         self._last_status = TaskStatus.IDLE
+        self._refresh_calibration_status()
         # 没有可恢复任务：显示空闲状态和当前表单参数的零进度。
         self.status_label.setText("就绪：请先校准所选通道，再填写并开始任务。")
         try:
@@ -453,6 +459,35 @@ class MainWindow(QMainWindow):
         self.form.set_editable(True)
         self._refresh_controls()
         self._update_tray()
+
+    def _load_form_preferences(self) -> None:
+        # 读取上次关闭时保存的表单选择；记录损坏或超出范围时保留表单默认值。
+        try:
+            preferences = self._settings.get_task_preferences()
+            spec = TaskSpec(
+                total_count=int(preferences["total_count"]),
+                interval_ms=int(preferences["interval_ms"]),
+                channel=ChannelKind(str(preferences["channel"])),
+                helper_key=str(preferences["helper_key"]),
+            )
+        except (KeyError, TypeError, ValueError):
+            return
+        self.form.set_spec(spec)
+
+    def _persist_form_preferences(self, spec: TaskSpec | None = None) -> None:
+        # 保存当前表单选择；先及时落盘，再继续任务创建或退出清理。
+        current_spec = spec if spec is not None else self._current_form_spec()
+        if current_spec is None:
+            return
+        try:
+            self._settings.set_task_preferences(
+                total_count=current_spec.total_count,
+                interval_ms=current_spec.interval_ms,
+                channel=current_spec.channel.value,
+                helper_key=current_spec.helper_key,
+            )
+        except Exception:
+            pass
 
     def _progress_from_record(self, record: TaskRecord) -> TaskProgress:
         # 从数据库快照生成界面进度；恢复后已用时从 0 重新累计。
@@ -651,6 +686,8 @@ class MainWindow(QMainWindow):
                 self._current_spec = spec
                 self._show_idle_progress(spec)
                 self._update_tray()
+                # 短暂延迟后保存，避免连续调整数字时频繁写设置文件。
+                self._preferences_timer.start(300)
         self._refresh_controls()
 
     def _set_paused_status_text(self, record: TaskRecord) -> None:
@@ -845,6 +882,8 @@ class MainWindow(QMainWindow):
         if spec is None:
             QMessageBox.warning(self, "参数无效", "任务参数不在允许范围内，请检查总次数与间隔。")
             return
+        self._preferences_timer.stop()
+        self._persist_form_preferences(spec)
         if not self._is_calibrated_for_spec(spec):
             QMessageBox.warning(
                 self,
@@ -1205,6 +1244,8 @@ class MainWindow(QMainWindow):
         # 退出统一收尾：取消校准、暂停并保存任务、注销热键、停止监听、隐藏托盘。
         if self._shutting_down:
             return
+        self._preferences_timer.stop()
+        self._persist_form_preferences()
         self._shutting_down = True
         self._calibration_timer.stop()
         self._calibration_cancel.set()

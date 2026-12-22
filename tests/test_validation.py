@@ -50,9 +50,9 @@ def test_invalid_total_count(value: object) -> None:
 
 def test_interval_bounds() -> None:
     # 间隔的最小值和最大值都必须精确对应毫秒边界。
-    assert validate_interval_ms(MIN_INTERVAL_MS) == 50
+    assert validate_interval_ms(MIN_INTERVAL_MS) == 10
     assert validate_interval_ms(MAX_INTERVAL_MS) == 86_400_000
-    for value in (49, 86_400_001, 1.5, True):
+    for value in (9, 86_400_001, 1.5, True):
         with pytest.raises(ValueError, match="间隔"):
             validate_interval_ms(value)
 
@@ -73,6 +73,8 @@ def test_spec_short_task_does_not_need_confirmation() -> None:
 def test_frequency_conversion() -> None:
     # 间隔与频率双向换算，并检查越界换算会报错。
     assert frequency_from_interval_ms(100) == pytest.approx(10.0)
+    assert frequency_from_interval_ms(10) == pytest.approx(100.0)
+    assert interval_ms_from_frequency(100.0) == 10
     assert interval_ms_from_frequency(5.0) == 200
     assert frequency_from_interval_ms(200) == pytest.approx(5.0)
     with pytest.raises(ValueError, match="间隔"):
