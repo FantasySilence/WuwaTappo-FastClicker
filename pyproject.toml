@@ -1,6 +1,6 @@
 [project]
 name = "wuwa-tappo-supplement"
-version = "0.1.0"
+version = "0.1.2"
 description = "WuwaTappo 受控补充输入工具"
 readme = "README.md"
 requires-python = ">=3.11,<3.14"

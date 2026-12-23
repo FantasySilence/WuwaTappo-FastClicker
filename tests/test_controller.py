@@ -232,7 +232,7 @@ def test_recovered_task_does_not_auto_run_and_never_overshoots() -> None:
 
 
 def test_late_slot_is_skipped_without_catch_up_burst() -> None:
-    # 在发送过程中推进时钟，制造迟到槽，确认跳过而不连续补发。
+    # 在发送过程中推进时钟，制造多个迟到槽，确认任务末尾按间隔补发到目标总数。
     store = FakeTaskStore()
     clock = FakeClock()
     channel = FakeChannel()
@@ -241,7 +241,7 @@ def test_late_slot_is_skipped_without_catch_up_burst() -> None:
 
     def on_send(count: int) -> None:
         if count == 3:
-            clock.advance(0.25)
+            clock.advance(0.55)
 
     channel.on_send = on_send
     controller = TaskController(
@@ -256,4 +256,5 @@ def test_late_slot_is_skipped_without_catch_up_burst() -> None:
     assert controller.join(5.0)
     assert controller.status is TaskStatus.COMPLETED
     assert channel.send_count == 10
-    assert last_progress[0].skipped_slots >= 1
+    assert last_progress[0].skipped_slots >= 2
+    assert last_progress[0].compensated_slots == last_progress[0].skipped_slots

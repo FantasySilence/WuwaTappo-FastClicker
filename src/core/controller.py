@@ -97,6 +97,7 @@ class TaskController:
         self._elapsed_accumulated = 0.0
         self._send_times: deque[float] = deque(maxlen=101)
         self._skipped_slots = 0
+        self._compensated_slots = 0
         self._last_progress_emit = -math.inf
 
         # 鼠标守卫在运行期上报“鼠标试图离开点击垫”时，也能唤醒控制器。
@@ -316,69 +317,87 @@ class TaskController:
         with self._lock:
             self._active_since = self._clock.now()
             self._send_times.clear()
+            self._skipped_slots = 0
+            self._compensated_slots = 0
+        # 本阶段先按“当前剩余目标次数”安排同样数量的预约槽。
+        planned_slots = self._ledger.remaining
         # 新任务立即发送；继续任务把基准时间放到一个完整间隔之后。
         base_time = self._clock.now() + (
             self._spec.interval_seconds if first_delay_interval else 0.0
         )
-        slot = 0
+        completed_slots = 0
         self._emit_progress(force=True)
 
-        while self._ledger.remaining > 0:
+        # 正常排期阶段：迟到超过一个间隔的槽位先跳过，不连续补发。
+        while completed_slots < planned_slots and self._ledger.remaining > 0:
             # 循环顶部与每次等待醒来后都重新检查暂停/停止/会话/守卫状态。
             if self._handle_pending_interrupts():
                 return
-            outcome = self._scheduler.wait_for_slot(base_time, slot, self._wake)
+            outcome = self._scheduler.wait_for_slot(base_time, completed_slots, self._wake)
             if outcome is WaitOutcome.INTERRUPTED:
                 continue
             if outcome is WaitOutcome.SKIPPED:
                 # 晚于一个间隔：跳过这个预约槽，顺延到下一槽，不连续补发。
-                slot += 1
+                completed_slots += 1
                 with self._lock:
                     self._skipped_slots += 1
                 continue
             if outcome is WaitOutcome.SEVERE_OVERRUN:
                 self._pause(StopReason.SEVERE_OVERRUN.value, "调度严重超时，已自动暂停")
                 return
-            if self._handle_pending_interrupts():
+            if not self._send_one():
                 return
-            ready = self._channel.check_ready()
-            if not ready.ok:
-                # 每次发送前重新检查点击垫；检查失败就暂停，不“点下去试试”。
-                self._pause(
-                    ready.reason or StopReason.PAD_NOT_VISIBLE.value,
-                    ready.error or "发送前检查失败",
-                )
+            completed_slots += 1
+
+        # 补发阶段：原计划的槽位走完后，把因跳槽而缺的目标次数按完整间隔补上。
+        while self._ledger.remaining > 0:
+            if not self._wait_until(self._clock.now() + self._spec.interval_seconds):
                 return
-            try:
-                # 发送前必须先把本批额度落盘，异常退出时才能保守恢复。
-                if not self._ledger.ensure_reserved():
-                    self._pause(
-                        StopReason.INTERNAL_ERROR.value,
-                        "无法预留发送额度，已自动暂停",
-                    )
-                    return
-            except Exception as exc:  # noqa: BLE001
-                self._fail_internal(exc)
+            if not self._send_one(compensating=True):
                 return
-            result = self._channel.send_once()
-            if not result.ok:
-                # 失败的发送不计入“已发送”，按原因自动暂停并保存状态。
-                self._pause(
-                    result.reason or StopReason.SEND_FAILED.value,
-                    result.error or "发送输入失败，已自动暂停",
-                )
-                return
-            self._ledger.record_sent()
-            with self._lock:
-                # 保存发送时刻，用于最近 100 次平均间隔与偏差。
-                self._send_times.append(self._clock.now())
-            self._ledger.checkpoint()
-            slot += 1
-            self._emit_progress()
-            if self._ledger.remaining <= 0:
-                self._complete()
-                return
+
         self._complete()
+
+    def _send_one(self, *, compensating: bool = False) -> bool:
+        # 统一的单次发送流程：检查通道 → 发送前预留额度 → 发送 → 记录进度。
+        if self._handle_pending_interrupts():
+            return False
+        ready = self._channel.check_ready()
+        if not ready.ok:
+            # 每次发送前重新检查点击垫；检查失败就暂停，不“点下去试试”。
+            self._pause(
+                ready.reason or StopReason.PAD_NOT_VISIBLE.value,
+                ready.error or "发送前检查失败",
+            )
+            return False
+        try:
+            # 发送前必须先把本批额度落盘，异常退出时才能保守恢复。
+            if not self._ledger.ensure_reserved():
+                self._pause(
+                    StopReason.INTERNAL_ERROR.value,
+                    "无法预留发送额度，已自动暂停",
+                )
+                return False
+        except Exception as exc:  # noqa: BLE001
+            self._fail_internal(exc)
+            return False
+        result = self._channel.send_once()
+        if not result.ok:
+            # 失败的发送不计入“已发送”，按原因自动暂停并保存状态。
+            self._pause(
+                result.reason or StopReason.SEND_FAILED.value,
+                result.error or "发送输入失败，已自动暂停",
+            )
+            return False
+        self._ledger.record_sent()
+        with self._lock:
+            # 保存发送时刻，用于最近 100 次平均间隔与偏差。
+            self._send_times.append(self._clock.now())
+            if compensating:
+                self._compensated_slots += 1
+        self._ledger.checkpoint()
+        self._emit_progress()
+        return True
 
     def _freeze_elapsed(self) -> None:
         # 暂停或结束时把当前运行段的时长并入累计值，暂停时间不计入已用时。
@@ -464,15 +483,19 @@ class TaskController:
             self._cleanup_runtime()
             with self._lock:
                 self._state = TaskStatus.COMPLETED
-            self._emit_state(TaskStatus.COMPLETED, StopReason.COMPLETED.value, "任务完成")
+            message = "任务完成"
+            if self._compensated_slots > 0:
+                message += f"（已补发 {self._compensated_slots} 次）"
+            self._emit_state(TaskStatus.COMPLETED, StopReason.COMPLETED.value, message)
             self._emit_progress(force=True)
             logger.info(
-                "task=%s channel=%s total=%s interval_ms=%s sent=%s status=completed",
+                "task=%s channel=%s total=%s interval_ms=%s sent=%s compensated=%s status=completed",
                 self._task_id,
                 self._spec.channel.value,
                 self._spec.total_count,
                 self._spec.interval_ms,
                 self._ledger.sent,
+                self._compensated_slots,
             )
 
     def _fail_internal(self, exc: BaseException) -> None:
@@ -552,6 +575,7 @@ class TaskController:
                 elapsed += max(0.0, now - self._active_since)
             send_times = list(self._send_times)
             skipped = self._skipped_slots
+            compensated = self._compensated_slots
         intervals = [send_times[i] - send_times[i - 1] for i in range(1, len(send_times))]
         # 平均间隔与总体标准差只基于最近 100 个完整间隔。
         average_ms: float | None = None
@@ -572,6 +596,7 @@ class TaskController:
             average_interval_ms=average_ms,
             deviation_ms=deviation_ms,
             skipped_slots=skipped,
+            compensated_slots=compensated,
         )
         try:
             self._on_progress(progress)

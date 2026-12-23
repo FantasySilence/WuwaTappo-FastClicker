@@ -1,8 +1,8 @@
-﻿; 可选的 Inno Setup 安装脚本。
+; 可选的 Inno Setup 安装脚本。
 ; 先用 tools\build.ps1 生成 dist\wuwa-tappo-supplement\，再运行本脚本。
 
 #define MyAppName "WuwaTappo 受控连点器"
-#define MyAppVersion "0.1.0"
+#define MyAppVersion "0.1.2"
 #define MyAppPublisher "WuwaTappoSupplement"
 #define MyAppExeName "wuwa-tappo-supplement.exe"
 

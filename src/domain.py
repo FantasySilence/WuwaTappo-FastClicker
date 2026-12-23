@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 APP_NAME = "WuwaTappo 受控连点器"
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.1.2"
 
 # 任务参数的硬性边界：总次数是正整数，间隔以整数毫秒保存。
 MIN_TOTAL_COUNT = 1
@@ -205,3 +205,4 @@ class TaskProgress:
     average_interval_ms: float | None = None
     deviation_ms: float | None = None
     skipped_slots: int = 0
+    compensated_slots: int = 0

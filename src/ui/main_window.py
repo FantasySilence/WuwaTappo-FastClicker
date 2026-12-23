@@ -314,7 +314,7 @@ class MainWindow(QMainWindow):
         self.eta_value = self._add_stat(stats, 2, 0, "预计剩余", card)
         self.average_value = self._add_stat(stats, 2, 2, "最近 100 次平均间隔", card)
         self.finish_value = self._add_stat(stats, 3, 0, "预计完成", card)
-        self.skipped_value = self._add_stat(stats, 3, 2, "跳过的预约槽", card)
+        self.skipped_value = self._add_stat(stats, 3, 2, "跳过 / 已补发", card)
         left.addLayout(stats)
 
         buttons = QHBoxLayout()
@@ -646,7 +646,7 @@ class MainWindow(QMainWindow):
         self.eta_value.setText(format_duration_ms(spec.expected_duration_ms))
         self.average_value.setText("—")
         self.finish_value.setText(format_finish_time(datetime.now(), spec.expected_duration_ms))
-        self.skipped_value.setText("0")
+        self.skipped_value.setText("0 / 0")
 
     def _update_progress_display(self, progress: TaskProgress) -> None:
         # 把控制器发来的进度快照写入所有统计标签，预计完成时间按当前时刻推算。
@@ -663,7 +663,10 @@ class MainWindow(QMainWindow):
         self.finish_value.setText(
             format_finish_time(datetime.now(), progress.estimated_remaining_ms)
         )
-        self.skipped_value.setText(format_count(progress.skipped_slots))
+        self.skipped_value.setText(
+            f"{format_count(progress.skipped_slots)} / "
+            f"{format_count(progress.compensated_slots)}"
+        )
 
     def _on_progress(self, progress: TaskProgress) -> None:
         # 忽略退出过程或旧任务的进度，防止覆盖当前显示。
@@ -735,7 +738,7 @@ class MainWindow(QMainWindow):
                 reason_text = describe_reason(reason)
                 self.status_label.setText(f"已暂停：{reason_text}" if reason_text else "已暂停")
         elif status is TaskStatus.COMPLETED:
-            self.status_label.setText("任务完成")
+            self.status_label.setText(message or "任务完成")
         elif status is TaskStatus.STOPPED:
             reason_text = describe_reason(reason)
             self.status_label.setText(f"已停止：{reason_text}" if reason_text else "已停止")
